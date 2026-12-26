@@ -1,0 +1,331 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Governance</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f4f4f4;
+            color: #222;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        section {
+            background: white;
+            padding: 25px;
+            margin: 25px 0;
+            border-radius: 8px;
+        }
+
+        input, textarea, select, button {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px;
+            margin: 7px 0;
+            font-size: 15px;
+        }
+
+        textarea {
+            min-height: 80px;
+            resize: vertical;
+        }
+
+        button {
+            background: #a7a2ff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        button:hover {
+            background: #193f7c;
+        }
+
+        .result {
+            margin-top: 12px;
+            font-weight: bold;
+            overflow-wrap: anywhere;
+        }
+
+        .request-preview {
+            display: none;
+            margin: 15px 0;
+            padding: 18px;
+            background: #f4f7fc;
+            border: 1px solid #d5dfef;
+            border-radius: 6px;
+        }
+
+        .request-preview h3 {
+            margin-top: 0;
+        }
+
+        .preview-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+            padding: 8px 0;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .preview-row:last-child {
+            border-bottom: none;
+        }
+
+        .preview-label {
+            font-weight: bold;
+            color: #555;
+        }
+
+        .preview-value {
+            text-align: right;
+            overflow-wrap: anywhere;
+        }
+
+        .preview-message {
+            margin: 12px 0;
+            color: #666;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>AI Agent Governance System</h1>
+
+<section>
+    <h2>Submit Agent Registration</h2>
+
+    <form id="registrationForm">
+        <input id="requesterId" type="number" placeholder="Requester Employee ID" required>
+        <input id="ownerId" type="number" placeholder="Agent Owner Employee ID" required>
+        <input id="departmentId" type="number" placeholder="Department ID" required>
+
+        <input id="name" placeholder="Agent Name" required>
+        <textarea id="purpose" placeholder="Agent Purpose" required></textarea>
+
+        <input id="provider" placeholder="Model Provider" required>
+        <input id="version" placeholder="Model Version" required>
+
+        <input id="limit" type="number" step="0.01" min="0"
+               placeholder="Monthly Spending Limit" required>
+
+        <textarea id="reason" placeholder="Registration Reason" required></textarea>
+
+        <button type="submit">Submit Registration</button>
+    </form>
+
+    <p id="registrationResult" class="result"></p>
+</section>
+
+<section>
+    <h2>Review Agent Registration</h2>
+
+    <form id="reviewForm">
+        <input id="reviewRequestId" type="number" placeholder="Request ID" required>
+
+        <div id="requestPreview" class="request-preview">
+            <h3>Request Information</h3>
+            <div id="previewContent"></div>
+        </div>
+
+        <p id="previewMessage" class="preview-message"></p>
+
+        <input id="decisionMakerId" type="number"
+               placeholder="Reviewer Employee ID" required>
+
+        <select id="decision" required>
+            <option value="">Select Decision</option>
+            <option value="Approved">Approve</option>
+            <option value="Rejected">Reject</option>
+        </select>
+
+        <button type="submit">Submit Review</button>
+    </form>
+
+    <p id="reviewResult" class="result"></p>
+</section>
+
+<script>
+    const registrationForm = document.getElementById("registrationForm");
+    const reviewForm = document.getElementById("reviewForm");
+
+    registrationForm.addEventListener("submit", async function(e) {
+        e.preventDefault();
+
+        const request = {
+            requester: {
+                employeeId: Number(document.getElementById("requesterId").value)
+            },
+            agent: {
+                name: document.getElementById("name").value,
+                purpose: document.getElementById("purpose").value,
+                owner: {
+                    employeeId: Number(document.getElementById("ownerId").value)
+                },
+                department: {
+                    departmentId: Number(document.getElementById("departmentId").value)
+                },
+                modelProvider: document.getElementById("provider").value,
+                modelVersion: document.getElementById("version").value,
+                monthlyLimit: Number(document.getElementById("limit").value)
+            },
+            reason: document.getElementById("reason").value
+        };
+
+        const result = document.getElementById("registrationResult");
+        result.textContent = "Submitting...";
+
+        try {
+            const response = await fetch("/requests", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(request)
+            });
+
+            if (!response.ok) {
+                throw new Error(await response.text());
+            }
+
+            const data = await response.json();
+            result.textContent = "Registration submitted successfully! Request ID: " + data.requestId;
+
+            registrationForm.reset();
+
+        } catch (err) {
+            result.textContent = "Error: " + err.message;
+        }
+    });
+
+
+    async function loadRequests() {
+        const response = await fetch("/requests");
+
+        if (!response.ok) {
+            throw new Error("Could not load requests.");
+        }
+
+        return response.json();
+    }
+
+    function addPreviewRow(label, value) {
+        return `
+            <div class="preview-row">
+                <span class="preview-label">${label}</span>
+                <span class="preview-value">${value ?? "N/A"}</span>
+            </div>
+        `;
+    }
+
+    async function showRequestPreview() {
+        const id = document.getElementById("reviewRequestId").value;
+
+        const preview = document.getElementById("requestPreview");
+        const content = document.getElementById("previewContent");
+        const message = document.getElementById("previewMessage");
+
+        preview.style.display = "none";
+        content.innerHTML = "";
+        message.textContent = "";
+
+        if (id === "") return;
+
+        message.textContent = "Loading request...";
+
+        try {
+            const requests = await loadRequests();
+            const request = requests.find(r => String(r.requestId) === String(id));
+
+            if (!request) {
+                message.textContent = "No request found with ID " + id + ".";
+                return;
+            }
+
+            const agent = request.agent || {};
+            const owner = agent.owner || {};
+            const department = agent.department || {};
+            const requester = request.requester || {};
+
+            content.innerHTML =
+                addPreviewRow("Request ID", request.requestId) +
+                addPreviewRow("Status", request.status) +
+                addPreviewRow("Agent Name", agent.name) +
+                addPreviewRow("Purpose", agent.purpose) +
+                addPreviewRow("Owner", owner.name) +
+                addPreviewRow("Department", department.name) +
+                addPreviewRow("Model Provider", agent.modelProvider) +
+                addPreviewRow("Model Version", agent.modelVersion) +
+                addPreviewRow("Monthly Limit", agent.monthlyLimit) +
+                addPreviewRow("Requester", requester.name) +
+                addPreviewRow("Submission Date", request.requestDate) +
+                addPreviewRow("Registration Reason", request.reason);
+
+            preview.style.display = "block";
+            message.textContent = "";
+
+        } catch (err) {
+            message.textContent = "Error loading request: " + err.message;
+        }
+    }
+
+
+    let previewTimer;
+
+    document.getElementById("reviewRequestId").addEventListener("input", function() {
+        clearTimeout(previewTimer);
+        previewTimer = setTimeout(showRequestPreview, 400);
+    });
+
+
+    reviewForm.addEventListener("submit", async function(e) {
+        e.preventDefault();
+
+        const requestId = document.getElementById("reviewRequestId").value;
+        const decisionMakerId = document.getElementById("decisionMakerId").value;
+        const decision = document.getElementById("decision").value;
+        const result = document.getElementById("reviewResult");
+
+        result.textContent = "Submitting review...";
+
+        try {
+            const url = `/requests/${requestId}/review?decisionMakerId=${encodeURIComponent(decisionMakerId)}&decision=${encodeURIComponent(decision)}`;
+
+            const response = await fetch(url, {
+                method: "PUT"
+            });
+
+            if (!response.ok) {
+                throw new Error(await response.text());
+            }
+
+            const data = await response.json();
+
+            result.textContent = `Request ${data.requestId} successfully ${data.status.toLowerCase()}.`;
+
+            await showRequestPreview();
+
+            document.getElementById("decisionMakerId").value = "";
+            document.getElementById("decision").value = "";
+
+        } catch (err) {
+            result.textContent = "Error: " + err.message;
+        }
+    });
+
+</script>
+
+</body>
+</html>
